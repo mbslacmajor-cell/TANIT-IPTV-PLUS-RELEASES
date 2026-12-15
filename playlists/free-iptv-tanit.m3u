@@ -1,7 +1,0 @@
-#EXTM3U
-# Free IPTV Tanit — liste gratuite de test.
-# Modifiez ce fichier dans GitHub en ajoutant uniquement des flux que vous êtes autorisé à utiliser.
-# Chaque chaîne doit avoir une ligne #EXTINF puis l'URL du flux sur la ligne suivante.
-
-#EXTINF:-1 group-title="Test",IPTV-ORG Index
-https://iptv-org.github.io/iptv/index.m3u
