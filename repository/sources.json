@@ -1,0 +1,6 @@
+{
+  "name": "Dépôt TANIT",
+  "manifestVersion": 1,
+  "_aide": "Ajoutez vos listes dans le tableau sources. Types : m3u (url), xtream (server, username, password), stalker (url, mac). Champs optionnels : id, epg.",
+  "sources": []
+}
