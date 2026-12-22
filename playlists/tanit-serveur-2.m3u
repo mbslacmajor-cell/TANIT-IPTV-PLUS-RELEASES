@@ -1,0 +1,5 @@
+#EXTM3U
+# SERVEUR TANIT 2 — playlist m3u_plus.
+# Chaque chaîne doit avoir une ligne #EXTINF puis l'URL du flux sur la ligne suivante.
+#EXTINF:-1 group-title="Playlist",SERVEUR TANIT 2
+http://look4k.com/get.php?username=Fadihanna&password=12092025&type=m3u_plus

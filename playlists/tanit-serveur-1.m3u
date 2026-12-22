@@ -1,0 +1,5 @@
+#EXTM3U
+# SERVEUR TANIT 1 — playlist m3u_plus.
+# Chaque chaîne doit avoir une ligne #EXTINF puis l'URL du flux sur la ligne suivante.
+#EXTINF:-1 group-title="Playlist",SERVEUR TANIT 1
+http://line.king-pro.cc/get.php?username=azizatazi&password=4C9FD7&type=m3u_plus
