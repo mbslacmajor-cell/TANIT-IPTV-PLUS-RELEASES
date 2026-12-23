@@ -2,4 +2,4 @@
 # SERVEUR TANIT 2 — playlist m3u_plus.
 # Chaque chaîne doit avoir une ligne #EXTINF puis l'URL du flux sur la ligne suivante.
 #EXTINF:-1 group-title="Playlist",SERVEUR TANIT 2
-http://lg.stir.wales:8080/get.php?username=549693023914936931&password=8506940498016775&type=m3u_plus
+http://my-king.net:80/get.php?username=ibo5c:c1:d7:b3:e5:6f&password=H2mTdgHQtv8Qq6u&type=m3u_plus
