@@ -2,4 +2,4 @@
 # SERVEUR TANIT 1 — playlist m3u_plus.
 # Chaque chaîne doit avoir une ligne #EXTINF puis l'URL du flux sur la ligne suivante.
 #EXTINF:-1 group-title="Playlist",SERVEUR TANIT 1
-http://ott1.co:80/get.php?username=225356414&password=995863225&type=m3u_plus
+http://001122.io:2095/get.php?username=bc:7e:8b:09:ba:a3&password=1234567890123&type=m3u_plus
