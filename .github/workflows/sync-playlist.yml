@@ -1,37 +1,103 @@
-name: Synchroniser la playlist IPTV entre les deux dépôts
+name: Synchroniser les playlists entre les deux dépôts
 
+# Uniquement sur modification d'une playlist (aucune tâche planifiée), ou à la main
+# depuis l'onglet Actions. Le même fichier existe dans l'autre dépôt, en sens inverse.
 on:
   push:
-    paths:
-      - 'playlists/free-iptv-tanit.m3u'
-  schedule:
-    - cron: '30 * * * *'
+    branches: [main]
+    paths: ['playlists/*.m3u']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Verrou + anti-rebond : une seule sync à la fois, et seule la dernière d'une rafale va au bout.
+concurrency:
+  group: sync-playlists
+  cancel-in-progress: true
 
 jobs:
   sync:
+    # Anti-boucle : un commit créé par la sync ne relance jamais la sync (en plus de [skip ci]).
+    if: github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, '[sync]')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OTHER_REPO: mbslacmajor-cell/TANIT-IPTV-PLUS
     steps:
-      - name: Cloner le dépôt courant (TANIT-IPTV-PLUS-RELEASES)
+      - name: Anti-rebond
+        if: github.event_name == 'push'
+        run: sleep 20
+
+      - name: Cloner ce dépôt
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GH_PAT }}
+          ref: main
           fetch-depth: 0
+          path: here
 
-      - name: Cloner l'autre dépôt (TANIT-IPTV-PLUS)
-        run: |
-          git clone https://x-access-token:${{ secrets.GH_PAT }}@github.com/mbslacmajor-cell/TANIT-IPTV-PLUS.git /tmp/source-repo
+      - name: Cloner l'autre dépôt
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OTHER_REPO }}
+          token: ${{ secrets.GH_PAT }}
+          ref: main
+          fetch-depth: 0
+          path: other
 
-      - name: Comparer et synchroniser si nécessaire
+      - name: Aligner l'autre dépôt
         run: |
-          if ! diff -q playlists/free-iptv-tanit.m3u /tmp/source-repo/playlists/free-iptv-tanit.m3u >/dev/null 2>&1; then
-            echo "Les playlists diffèrent, synchronisation vers TANIT-IPTV-PLUS..."
-            cp playlists/free-iptv-tanit.m3u /tmp/source-repo/playlists/free-iptv-tanit.m3u
-            cd /tmp/source-repo
-            git config user.name "GitHub Actions"
-            git config user.email "actions@github.com"
-            git add playlists/free-iptv-tanit.m3u
-            git commit -m "Sync playlist from TANIT-IPTV-PLUS-RELEASES [skip ci]"
-            git push origin main
-          else
-            echo "Les playlists sont déjà identiques, aucune action nécessaire."
-          fi
+          set -euo pipefail
+          git -C other config user.name "GitHub Actions"
+          git -C other config user.email "actions@github.com"
+
+          # Date du dernier commit ayant touché un fichier (0 = jamais vu dans ce dépôt).
+          last_change() {
+            local d
+            d=$(git -C "$1" log -1 --format=%ct -- "$2")
+            echo "${d:-0}"
+          }
+
+          for attempt in 1 2 3; do
+            newest=0
+            files=$( { git -C here log --format= --name-only -- 'playlists/*.m3u'
+                       git -C other ls-files -- 'playlists/*.m3u'; } | sort -u)
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              if [ ! -e "here/$f" ] && [ ! -e "other/$f" ]; then continue; fi
+              if cmp -s "here/$f" "other/$f"; then continue; fi
+              mine=$(last_change here "$f")
+              theirs=$(last_change other "$f")
+              # La modification la plus récente gagne : ne jamais écraser une version plus neuve.
+              if [ "$mine" -eq 0 ] || [ "$mine" -lt "$theirs" ]; then
+                echo "$f : version plus récente dans $OTHER_REPO, conservée."
+                continue
+              fi
+              if [ -e "here/$f" ]; then
+                mkdir -p "other/$(dirname "$f")"
+                cp "here/$f" "other/$f"
+              else
+                rm -f "other/$f"
+              fi
+              git -C other add -A -- "$f"
+              if [ "$mine" -gt "$newest" ]; then newest=$mine; fi
+              echo "$f : à synchroniser."
+            done <<< "$files"
+
+            if git -C other diff --cached --quiet; then
+              echo "Rien à synchroniser."
+              exit 0
+            fi
+            # Le commit garde la date de la modification d'origine, pour que la comparaison reste juste.
+            GIT_AUTHOR_DATE="@$newest +0000" GIT_COMMITTER_DATE="@$newest +0000" \
+              git -C other commit -q -m "[sync] Playlists depuis TANIT-IPTV-PLUS-RELEASES [skip ci]"
+            if git -C other push -q origin HEAD:main; then
+              echo "Synchronisation terminée."
+              exit 0
+            fi
+            echo "L'autre dépôt a changé entre-temps, nouvel essai ($attempt/3)."
+            git -C other fetch -q origin main
+            git -C other reset -q --hard origin/main
+          done
+          echo "::error::Synchronisation impossible après 3 essais."
+          exit 1
