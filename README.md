@@ -9,7 +9,7 @@
 
 ## Liens directs
 - APK Android : https://github.com/mbslacmajor-cell/TANIT-IPTV-PLUS-RELEASES/releases/latest/download/TANIT-IPTV-PLUS.apk
-- PC ZIP : https://github.com/mbslacmajor-cell/TANIT-IPTV-PLUS-RELEASES/releases/download/pc-v1.0.17/TANIT-IPTV-PLUS-PC.zip
+- PC ZIP : https://github.com/mbslacmajor-cell/TANIT-IPTV-PLUS-RELEASES/releases/download/pc-v1.0.18/TANIT-IPTV-PLUS-PC.zip
 
 ## SmartScreen Windows
 Si Windows bloque l'exe telecharge seul : Informations complementaires puis Executer quand meme. La version ZIP extraite via l'Explorateur Windows declenche generalement moins ce blocage.
