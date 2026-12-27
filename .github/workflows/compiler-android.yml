@@ -1,0 +1,105 @@
+name: Compiler et publier l'application
+
+# Compile ici le code du dépôt privé. Lancement manuel uniquement : ni « push », ni « pull_request »,
+# pour que personne d'autre ne puisse utiliser le jeton GH_PAT.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branche ou version du dépôt privé
+        default: main
+
+permissions:
+  contents: write
+
+concurrency: compiler-android
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Code de l'application
+        uses: actions/checkout@v4
+        with:
+          repository: mbslacmajor-cell/TANIT-IPTV-PLUS
+          token: ${{ secrets.GH_PAT }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      # Versionnage : jamais de composante à 3 chiffres. On lit le dernier tag
+      # publié (dépôt public des releases, sinon ce dépôt) et on l'incrémente :
+      # patch + 1, retour à 0 avec minor + 1 après 99 (1.1.99 -> 1.2.0 -> 1.2.1).
+      # Ancien format 1.0.1xx (patch >= 100) -> bassecule en 1.1.1.
+      - name: Calculer la prochaine version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Le dépôt public contient aussi les versions PC (« pc-v… ») : ne retenir que la plus haute version Android.
+          LATEST=$(gh api --paginate "repos/mbslacmajor-cell/TANIT-IPTV-PLUS-RELEASES/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name' 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ -z "$LATEST" ] || [ "$LATEST" = "null" ]; then
+            LATEST=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          fi
+          echo "Dernier tag publié : ${LATEST:-aucun}"
+          NUM="1.1.0"
+          if [ -n "$LATEST" ] && [ "$LATEST" != "null" ]; then
+            VER="${LATEST#v}"
+            MAJOR=$(echo "$VER" | cut -d. -f1)
+            MINOR=$(echo "$VER" | cut -d. -f2)
+            PATCH=$(echo "$VER" | cut -d. -f3)
+            if [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+              if [ "$PATCH" -ge 100 ]; then
+                MINOR=$((MINOR + 1)); PATCH=1
+              else
+                PATCH=$((PATCH + 1))
+                if [ "$PATCH" -gt 99 ]; then MINOR=$((MINOR + 1)); PATCH=0; fi
+              fi
+              if [ "$MINOR" -gt 99 ]; then MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0; fi
+              NUM="$MAJOR.$MINOR.$PATCH"
+            fi
+          fi
+          echo "Prochaine version : $NUM"
+          echo "version=$NUM" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NUM" >> "$GITHUB_OUTPUT"
+
+      # Numéro interne : la suite de celui du dépôt privé, sinon Android refuserait la mise à jour.
+      - name: Compiler
+        env:
+          TANIT_VERSION_NAME: ${{ steps.version.outputs.version }}
+        run: |
+          export GITHUB_RUN_NUMBER=$((GITHUB_RUN_NUMBER + 1000))
+          ./gradlew --no-daemon assembleRelease
+          cp "$(find app/build/outputs/apk/release -name '*.apk' | head -1)" TANIT-IPTV-PLUS.apk
+
+      - name: Vérifier que la mise à jour s'installera sur l'actuelle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir actuelle
+          gh release download --repo "$GITHUB_REPOSITORY" -p TANIT-IPTV-PLUS.apk -D actuelle
+          T="$ANDROID_HOME/build-tools/35.0.0"
+          cle() { "$T/apksigner" verify --print-certs "$1" | grep -m1 'SHA-256' | awk '{print $NF}'; }
+          code() { "$T/aapt2" dump badging "$1" | grep -oE "versionCode='[0-9]+'" | grep -oE '[0-9]+'; }
+          A=$(code actuelle/TANIT-IPTV-PLUS.apk); N=$(code TANIT-IPTV-PLUS.apk)
+          echo "Numéro interne : $A -> $N ; version ${{ steps.version.outputs.version }}"
+          test "$N" -gt "$A"
+          test -n "$(cle TANIT-IPTV-PLUS.apk)"
+          test "$(cle TANIT-IPTV-PLUS.apk)" = "$(cle actuelle/TANIT-IPTV-PLUS.apk)" && echo "Même signature"
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" TANIT-IPTV-PLUS.apk --repo "$GITHUB_REPOSITORY" \
+            --title "TANIT IPTV PLUS ${{ steps.version.outputs.version }}" \
+            --notes "APK prêt à installer (smartphone + Android TV / Google TV)." --latest
