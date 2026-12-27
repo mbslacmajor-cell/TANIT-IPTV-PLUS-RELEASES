@@ -1,0 +1,49 @@
+name: Vérifier la compilation (sans publier)
+
+# Compile et teste une branche du dépôt privé. Ne publie rien et ne montre ni contenu, ni listes, ni captures :
+# seulement les erreurs de compilation et le nombre de tests.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branche du dépôt privé
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: mbslacmajor-cell/TANIT-IPTV-PLUS
+          token: ${{ secrets.GH_PAT }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Compiler et tester
+        run: |
+          set +e
+          ./gradlew --no-daemon --continue assembleRelease testReleaseUnitTest > "$RUNNER_TEMP/journal.txt" 2>&1
+          R=$?
+          grep -E '^e: |error: |^> Task .* FAILED|Missing class|BUILD (SUCCESSFUL|FAILED)' "$RUNNER_TEMP/journal.txt" | sed -E 's#https?://[^ ]+#[lien]#g; s#file://[^ ]*/java/##' | cut -c1-260 | head -80
+          python3 - <<'P'
+          import glob, xml.etree.ElementTree as E
+          n = 0
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              for c in E.parse(f).getroot().iter('testcase'):
+                  n += 1
+                  if c.find('failure') is not None or c.find('error') is not None:
+                      print('ÉCHEC', c.get('classname'), c.get('name'))
+          print('Tests exécutés :', n)
+          P
+          exit $R
