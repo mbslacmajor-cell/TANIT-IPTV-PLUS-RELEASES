@@ -30,6 +30,20 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      # Téléchargés à l'avance, avec reprises : les tests échouent tous si le serveur refuse une seule fois.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-14-15
+      - name: Android pour les tests
+        run: |
+          for V in 14-robolectric-10818077-i7 15-robolectric-12650502-i7; do
+            D=org/robolectric/android-all-instrumented/$V; F=$D/android-all-instrumented-$V
+            mkdir -p ~/.m2/repository/$D
+            for E in jar pom; do
+              [ -s ~/.m2/repository/$F.$E ] || { curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 -o /tmp/f https://repo1.maven.org/maven2/$F.$E && mv /tmp/f ~/.m2/repository/$F.$E; }
+            done
+          done
       - name: Compiler et tester
         run: |
           set +e
