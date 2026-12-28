@@ -1,0 +1,20 @@
+name: Sonde proxy (diagnostic rapide, sans build, sans secret)
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tester les adresses candidates
+        run: |
+          for U in \
+            "https://tanitsecurity.pages.dev/playlist/tanit-serveur-1.m3u" \
+            "https://tanit-security.pages.dev/playlist/tanit-serveur-1.m3u" \
+            "https://tanitsecurity.pages.dev/" ; do
+            code=$(curl -s -o /tmp/b -w '%{http_code}' --max-time 20 "$U" || echo 000)
+            ct=$(curl -s -o /dev/null -w '%{content_type}' --max-time 20 "$U" || echo "?")
+            head -c 7 /tmp/b 2>/dev/null | grep -q '#EXTM3U' && M=oui || M=non
+            grep -qi '<html\|<!doctype' /tmp/b 2>/dev/null && H=oui || H=non
+            echo "RESULT url=$U http=$code type=$ct m3u=$M html=$H octets=$(wc -c </tmp/b 2>/dev/null || echo 0)"
+          done
