@@ -44,6 +44,12 @@ jobs:
               [ -s ~/.m2/repository/$F.$E ] || { curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 -o /tmp/f https://repo1.maven.org/maven2/$F.$E && mv /tmp/f ~/.m2/repository/$F.$E; }
             done
           done
+      - name: Sonde du proxy (statut seul, aucun contenu)
+        run: |
+          U="https://tanit-security.pages.dev/playlist/tanit-serveur-1.m3u"
+          code=$(curl -s -o /tmp/p.m3u -w '%{http_code}' --max-time 25 "$U" || echo 000)
+          head -c 7 /tmp/p.m3u 2>/dev/null | grep -q '#EXTM3U' && M=oui || M=non
+          echo "PROXY: HTTP=$code commence_par_EXTM3U=$M lignes=$(wc -l </tmp/p.m3u 2>/dev/null || echo 0)"
       - name: Compiler et tester
         run: |
           set +e
